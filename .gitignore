@@ -1,0 +1,9 @@
+GoogleService-Info.plist
+*.xcodeproj
+Info.plist
+*.entitlements
+build/
+.DS_Store
+node_modules/
+.firebaserc
+*.log

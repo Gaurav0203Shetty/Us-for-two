@@ -1,0 +1,95 @@
+
+name: Us
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "15"
+    GENERATE_INFOPLIST_FILE: YES
+    CODE_SIGN_STYLE: Automatic
+packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    from: 13.1.1
+targets:
+  Us:
+    type: application
+    platform: iOS
+    sources:
+      - path: Us
+        excludes: ["**/.swarm/**", "**/.claude-flow/**"]
+      - path: Shared
+        excludes: ["**/.swarm/**", "**/.claude-flow/**"]
+    dependencies:
+      - target: UsWidgets
+      - package: Firebase
+        product: FirebaseAuth
+      - package: Firebase
+        product: FirebaseFirestore
+      - package: Firebase
+        product: FirebaseStorage
+      - package: Firebase
+        product: FirebaseMessaging
+    entitlements:
+      path: Us/Us.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.example.Us]
+        aps-environment: development
+    info:
+      path: Us/Info.plist
+      properties:
+        UIBackgroundModes: [location, remote-notification]
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [us]
+        ITSAppUsesNonExemptEncryption: false   # HTTPS only; skips the export-compliance question on each upload
+    settings:
+      base:
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Finds stops near you, and shares with your person only if you turn it on."
+        INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: "Only used to notice you're home, so your person gets “I'm home”. Nothing else is shared."
+        INFOPLIST_KEY_NSSupportsLiveActivities: YES
+        INFOPLIST_KEY_NSCameraUsageDescription: "Takes the snap that lands on your person's widget, and photos for chat."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Records voice messages and video messages in chat."
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Keeps Us locked unless it’s you."
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Saves photos and videos from your chat to your library."
+        INFOPLIST_KEY_NSCalendarsUsageDescription: "Shows your events next to your person's. Your iPhone calendars show as “Busy” unless you share their titles."
+        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Shows your events next to your person's. Your iPhone calendars show as “Busy” unless you share their titles."
+  UsWidgets:
+    type: app-extension
+    platform: iOS
+    # The widget compiles the app's model and transit files instead of a separate framework.
+    sources:
+      - path: UsWidgets
+        excludes: ["**/.swarm/**", "**/.claude-flow/**"]
+      - path: Shared
+        excludes: ["**/.swarm/**", "**/.claude-flow/**"]
+      - path: Us/Model
+        excludes: ["**/.swarm/**", "**/.claude-flow/**"]
+      - Us/Person.swift
+      - Us/Design/Theme.swift
+      - Us/Transit/TransitAPI.swift
+    entitlements:
+      path: UsWidgets/UsWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.example.Us]
+    info:
+      path: UsWidgets/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.Us.Widgets
+        INFOPLIST_KEY_CFBundleDisplayName: Us
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: WIDGET
+        TARGETED_DEVICE_FAMILY: "1"
+schemes:
+  Us:
+    build:
+      targets:
+        Us: all

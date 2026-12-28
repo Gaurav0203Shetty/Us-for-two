@@ -1,0 +1,138 @@
+rules_version = '2';
+
+// Exactly two people per pair. Nobody else can read anything.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function member(p) {
+      return signedIn() && request.auth.uid in get(/databases/$(db)/documents/pairs/$(p)).data.members;
+    }
+    function code(c) { return get(/databases/$(db)/documents/codes/$(c)).data; }
+
+    // One code per person, valid up to 24 h, readable only by its exact id.
+    match /codes/{c} {
+      allow get: if signedIn();
+      allow create, update: if signedIn() && c.matches('^[A-Z0-9]{6}$')
+        && request.resource.data.keys().hasOnly(['uid', 'person', 'name', 'pronouns', 'expiresAt'])
+        && request.resource.data.get('name', '') is string && request.resource.data.get('name', '').size() <= 40
+        && request.resource.data.get('pronouns', 'they') in ['she', 'he', 'they']
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.person in ['partnerA', 'partnerB']
+        && request.resource.data.expiresAt <= request.time + duration.value(24, 'h')
+        && (resource == null || resource.data.uid == request.auth.uid);
+      // Joining deletes the code in the same batch, so it works once.
+      allow delete: if signedIn() && (resource.data.uid == request.auth.uid
+        || request.auth.uid in getAfter(/databases/$(db)/documents/pairs/$(c)).data.members);
+    }
+
+    match /pairs/{p} {
+      allow create: if signedIn()
+        && exists(/databases/$(db)/documents/codes/$(p))
+        && code(p).expiresAt > request.time
+        && code(p).uid != request.auth.uid
+        && request.resource.data.keys().hasOnly(['members'])
+        && request.resource.data.members == [code(p).uid, request.auth.uid]
+        && !existsAfter(/databases/$(db)/documents/codes/$(p));
+      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow update: if signedIn() && request.auth.uid in resource.data.members
+        && request.resource.data.members == resource.data.members;
+      allow delete: if signedIn() && request.auth.uid in resource.data.members;
+
+      // Each person writes only their own state; both can read.
+      match /people/{uid} {
+        allow read: if member(p);
+        allow write: if member(p) && uid == request.auth.uid;
+      }
+      match /events/{uid} {
+        allow read: if member(p);
+        allow write: if member(p) && uid == request.auth.uid;
+      }
+      match /messages/{m} {
+        allow read: if member(p);
+        allow create: if member(p) && request.resource.data.uid == request.auth.uid;
+        // The receiver may only mark a message read.
+        allow update: if member(p) && resource.data.uid != request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt']);
+        allow delete: if member(p) && resource.data.uid == request.auth.uid;
+      }
+      // Daily question: your answer is readable by the other person only once theirs exists too.
+      match /answers/{a} {
+        allow create, update: if member(p) && request.resource.data.uid == request.auth.uid
+          && a == request.resource.data.date + '_' + request.auth.uid;
+        allow read: if member(p) && (resource.data.uid == request.auth.uid
+          || exists(/databases/$(db)/documents/pairs/$(p)/answers/$(resource.data.date + '_' + request.auth.uid)));
+      }
+      match /memories/{m} {
+        allow read: if member(p);
+        allow create, update: if member(p) && request.resource.data.uid == request.auth.uid;
+        allow delete: if member(p) && resource.data.uid == request.auth.uid;
+      }
+      // Thought board: either of you can move or react; only the owner deletes, and the owner never changes.
+      match /spots/{s} {
+        allow read: if member(p);
+        allow create: if member(p) && request.resource.data.uid == request.auth.uid;
+        allow update: if member(p) && request.resource.data.uid == resource.data.uid;
+        allow delete: if member(p) && resource.data.uid == request.auth.uid;
+      }
+      match /board/{t} {
+        allow read: if member(p);
+        allow create: if member(p) && request.resource.data.uid == request.auth.uid;
+        allow update: if member(p) && request.resource.data.uid == resource.data.uid;
+        allow delete: if member(p) && resource.data.uid == request.auth.uid;
+      }
+      // Love notes: the other person opens them (openedAt only); only the writer deletes.
+      match /notes/{n} {
+        allow read: if member(p);
+        allow create: if member(p) && request.resource.data.uid == request.auth.uid;
+        allow update: if member(p) && resource.data.uid != request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['openedAt']);
+        allow delete: if member(p) && resource.data.uid == request.auth.uid;
+      }
+      // To-dos: either of you ticks or deletes.
+      match /todos/{t} {
+        allow read: if member(p);
+        allow create: if member(p) && request.resource.data.uid == request.auth.uid;
+        allow update: if member(p) && request.resource.data.uid == resource.data.uid;
+        allow delete: if member(p);
+      }
+      match /dates/{d} {
+        allow read: if member(p);
+        allow create: if member(p) && request.resource.data.uid == request.auth.uid;
+        allow delete: if member(p) && resource.data.uid == request.auth.uid;
+      }
+      // Shared journal entries: the writer edits; the other can only send hearts.
+      match /journal/{j} {
+        allow read: if member(p);
+        allow create: if member(p) && request.resource.data.uid == request.auth.uid;
+        allow update: if member(p) && request.resource.data.uid == resource.data.uid
+          && (resource.data.uid == request.auth.uid || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hearts']));
+        allow delete: if member(p) && resource.data.uid == request.auth.uid;
+      }
+      // Pets: one document each, changed by both of you (in transactions). Up to four, kept by the app.
+      match /pets/{id} {
+        allow read, write: if member(p);
+      }
+      // Games: both players move in the same document.
+      match /games/{g} {
+        allow read, write: if member(p);
+      }
+      match /drawing/{d} {
+        allow read, write: if member(p);
+      }
+      // Moments trigger pushes. Write-only for the sender; deleting one in time is "Undo".
+      match /moments/{m} {
+        allow create: if member(p) && request.resource.data.uid == request.auth.uid;
+        allow delete: if member(p) && resource.data.uid == request.auth.uid;
+      }
+    }
+
+    // Saved places: private to their owner, never shared with the partner.
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /tokens/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+  }
+}
