@@ -2,6 +2,8 @@
 
 A small iOS app for two people: chat, a shared calendar, widgets, games, and a pet you look after together. No subscription, no paywall, and your data lives in a Firebase project that you own.
 
+> **Shared as is.** I deleted this app after the breakup. What's here is what I could get back, rebuilt from old logs, so some things may be missing, outdated or broken. It builds and opens in the Simulator, but I haven't tested the features, the Firebase setup or the security rules since recovering it. Check the rules yourself before putting anything private in it. I'm not planning to maintain it, so feel free to fork it and make it your own.
+
 ## Why I built this
 
 I hated that all the couple apps were behind a paywall.
